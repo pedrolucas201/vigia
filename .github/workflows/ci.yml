@@ -1,0 +1,27 @@
+name: ci
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  testar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+
+      # gofmt -l lista os arquivos fora do padrão, mas sai com 0 mesmo assim.
+      - name: gofmt
+        run: |
+          fora=$(gofmt -l .)
+          echo "$fora"
+          test -z "$fora"
+
+      - run: go vet ./...
+
+      - run: go test -race ./...

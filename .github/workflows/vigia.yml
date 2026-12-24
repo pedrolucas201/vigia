@@ -1,0 +1,51 @@
+name: vigia
+
+on:
+  schedule:
+    # Minutos quebrados porque o começo da hora é o horário mais disputado do agendador.
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+
+# Duas execuções juntas leriam o mesmo status, e a última apagaria a medição da outra.
+concurrency:
+  group: vigia
+
+permissions:
+  contents: write # para publicar na branch dados
+
+jobs:
+  medir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5 # o padrão é 6 horas, e uma execução presa seguraria a fila
+    steps:
+      - uses: actions/checkout@v7
+
+      # O go.mod diz a versão mínima; aqui roda a estável, que recebe correção de segurança.
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+
+      # ls-remote separa "a branch não existe" de "a rede falhou". No segundo caso o passo
+      # quebra aqui, em vez de publicar um histórico zerado por cima do bom.
+      - name: Baixar o status anterior
+        run: |
+          existe=$(git ls-remote origin refs/heads/dados)
+          if [ -n "$existe" ]; then
+            git fetch --depth=1 origin dados
+            git show FETCH_HEAD:status.json > status.json
+          fi
+
+      - name: Medir
+        env:
+          ALVOS: ${{ secrets.ALVOS }}
+        run: go run .
+
+      # Branch órfã e force push: fica sempre um commit só, com um arquivo só.
+      - name: Publicar na branch dados
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --orphan dados
+          git add status.json
+          git commit -m "Atualiza status.json"
+          git push --force origin dados
