@@ -49,3 +49,25 @@ jobs:
           git add status.json
           git commit -m "Atualiza status.json"
           git push --force origin dados
+
+  # O schedule do GitHub descartou quase tudo no primeiro dia, então cada execução chama a próxima.
+  # A espera é o temporizador do ambiente, que não ocupa máquina. O schedule fica só para religar a corrente.
+  proxima:
+    needs: medir
+    if: ${{ !cancelled() }} # medição que falhou não para a corrente
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: espera
+      deployment: false # sem isto, cada medição viraria um deploy na página do repositório
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      # Sem o temporizador a corrente giraria sem parar.
+      - name: Conferir o temporizador
+        run: gh api "repos/$GITHUB_REPOSITORY/environments/espera" -q '.protection_rules[].type' | grep -qx wait_timer
+
+      - name: Chamar a próxima
+        run: gh workflow run vigia.yml -R "$GITHUB_REPOSITORY"
